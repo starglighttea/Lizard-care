@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Advanced Leopard Gecko Simulator</title>
+<style>
+body {
+    margin:0;
+    overflow:hidden;
+    background:#1b1b1b;
+    font-family:Arial;
+    color:white;
+}
+#ui{
+    position:absolute;
+    top:10px;
+    left:10px;
+    background:rgba(0,0,0,0.75);
+    padding:15px;
+    border-radius:10px;
+    width:300px;
+}
+button{
+    width:100%;
+    margin:4px 0;
+    padding:8px;
+    background:#444;
+    color:white;
+    border:none;
+    border-radius:6px;
+    cursor:pointer;
+}
+button:hover{background:#666;}
+.stat{margin:5px 0;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+
+<div id="ui">
+<h2>Leopard Gecko Simulator</h2>
+
+<div class="stat">Hunger: <span id="hunger"></span></div>
+<div class="stat">Hydration: <span id="hydration"></span></div>
+<div class="stat">Happiness: <span id="happiness"></span></div>
+<div class="stat">Energy: <span id="energy"></span></div>
+<div class="stat">Tank Temp: <span id="temp"></span>°F</div>
+<div class="stat">Morph: <span id="morph"></span></div>
+
+<button onclick="spawnCricket()">Release Cricket</button>
+<button onclick="toggleHeat()">Toggle Heat Lamp</button>
+<button onclick="addMate()">Add Mate</button>
+<button onclick="breed()">Attempt Breeding</button>
+
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const MORPHS = ["Normal","Albino","Mack Snow","High Yellow"];
+
+function randomMorph(){
+    return MORPHS[Math.floor(Math.random()*MORPHS.length)];
+}
+
+let tankTemp = 75;
+let heatOn = false;
+
+let geckos = [{
+    x:400,
+    y:300,
+    hunger:100,
+    hydration:100,
+    happiness:100,
+    energy:100,
+    morph: randomMorph(),
+    blink:0,
+    tail:0,
+    breedingCooldown:0
+}];
+
+let crickets = [];
+let eggs = [];
+
+function spawnCricket(){
+    crickets.push({
+        x:Math.random()*canvas.width,
+        y:Math.random()*canvas.height,
+        vx:(Math.random()-0.5)*2,
+        vy:(Math.random()-0.5)*2
+    });
+}
+
+function toggleHeat(){
+    heatOn = !heatOn;
+}
+
+function addMate(){
+    geckos.push({
+        x:500,
+        y:350,
+        hunger:100,
+        hydration:100,
+        happiness:100,
+        energy:100,
+        morph: randomMorph(),
+        blink:0,
+        tail:0,
+        breedingCooldown:0
+    });
+}
+
+function breed(){
+    if(geckos.length < 2) return;
+    let g1 = geckos[0];
+    let g2 = geckos[1];
+    if(g1.breedingCooldown>0 || g2.breedingCooldown>0) return;
+
+    let babyMorph = Math.random()<0.5 ? g1.morph : g2.morph;
+
+    eggs.push({
+        x:(g1.x+g2.x)/2,
+        y:(g1.y+g2.y)/2,
+        timer:0,
+        morph:babyMorph
+    });
+
+    g1.breedingCooldown = 1000;
+    g2.breedingCooldown = 1000;
+}
+
+function updateTemp(){
+    if(heatOn){
+        tankTemp += 0.05;
+    } else {
+        tankTemp -= 0.02;
+    }
+    tankTemp = Math.max(65, Math.min(100, tankTemp));
+}
+
+function updateCrickets(){
+    crickets.forEach(c=>{
+        c.x += c.vx;
+        c.y += c.vy;
+        if(c.x<0||c.x>canvas.width) c.vx*=-1;
+        if(c.y<0||c.y>canvas.height) c.vy*=-1;
+    });
+}
+
+function drawCrickets(){
+    ctx.fillStyle="black";
+    crickets.forEach(c=>{
+        ctx.beginPath();
+        ctx.arc(c.x,c.y,4,0,Math.PI*2);
+        ctx.fill();
+    });
+}
+
+function updateGeckos(){
+    geckos.forEach(g=>{
+        g.hunger -= 0.01;
+        g.energy -= 0.005;
+        g.blink--;
+        g.tail+=0.05;
+
+        if(g.blink<-200) g.blink=10;
+
+        if(g.breedingCooldown>0) g.breedingCooldown--;
+
+        crickets.forEach((c,i)=>{
+            let dx=c.x-g.x;
+            let dy=c.y-g.y;
+            let dist=Math.sqrt(dx*dx+dy*dy);
+            if(dist<120){
+                g.x+=dx*0.02;
+                g.y+=dy*0.02;
+            }
+            if(dist<10){
+                crickets.splice(i,1);
+                g.hunger=Math.min(100,g.hunger+40);
+                g.energy+=10;
+            }
+        });
+    });
+}
+
+function drawGecko(g){
+    ctx.save();
+    ctx.translate(g.x,g.y);
+
+    let color="#f4c76b";
+    if(g.morph=="Albino") color="#ffe0b3";
+    if(g.morph=="Mack Snow") color="#dddddd";
+    if(g.morph=="High Yellow") color="#ffdd55";
+
+    ctx.strokeStyle=color;
+    ctx.lineWidth=18;
+    ctx.beginPath();
+    ctx.moveTo(-50,0);
+    ctx.quadraticCurveTo(-100,Math.sin(g.tail)*20,-150,0);
+    ctx.stroke();
+
+    ctx.fillStyle=color;
+    ctx.beginPath();
+    ctx.ellipse(0,0,70,40,0,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle="#000";
+    ctx.beginPath();
+    ctx.ellipse(70,-8,5,g.blink>0?1:10,0,0,Math.PI*2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(70,8,5,g.blink>0?1:10,0,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+function updateEggs(){
+    eggs.forEach((e,i)=>{
+        e.timer++;
+        if(e.timer>2000){
+            geckos.push({
+                x:e.x,
+                y:e.y,
+                hunger:100,
+                hydration:100,
+                happiness:100,
+                energy:100,
+                morph:e.morph,
+                blink:0,
+                tail:0,
+                breedingCooldown:500
+            });
+            eggs.splice(i,1);
+        }
+    });
+}
+
+function drawEggs(){
+    ctx.fillStyle="white";
+    eggs.forEach(e=>{
+        ctx.beginPath();
+        ctx.ellipse(e.x,e.y,12,8,0,0,Math.PI*2);
+        ctx.fill();
+    });
+}
+
+function drawHeatGradient(){
+    let gradient = ctx.createLinearGradient(0,0,canvas.width,0);
+    gradient.addColorStop(0,"rgba(0,0,255,0.1)");
+    gradient.addColorStop(1,"rgba(255,0,0,0.2)");
+    ctx.fillStyle=gradient;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+}
+
+function updateUI(){
+    let g=geckos[0];
+    document.getElementById("hunger").innerText=Math.floor(g.hunger);
+    document.getElementById("hydration").innerText=Math.floor(g.hydration);
+    document.getElementById("happiness").innerText=Math.floor(g.happiness);
+    document.getElementById("energy").innerText=Math.floor(g.energy);
+    document.getElementById("temp").innerText=Math.floor(tankTemp);
+    document.getElementById("morph").innerText=g.morph;
+}
+
+function gameLoop(){
+    ctx.fillStyle="#3c2f1b";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    updateTemp();
+    drawHeatGradient();
+    updateCrickets();
+    updateGeckos();
+    updateEggs();
+
+    drawCrickets();
+    drawEggs();
+    geckos.forEach(g=>drawGecko(g));
+
+    updateUI();
+
+    requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
